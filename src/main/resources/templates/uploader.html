@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>File Uploader</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root{
+          --bg: #0f1226;
+          --card: #171a35;
+          --muted: #8d94b0;
+          --text: #e8ebff;
+          --accent: #6c8bff;
+          --accent-2: #5ae0b5;
+          --danger: #ff6b6b;
+          --shadow: 0 10px 30px rgba(0,0,0,.35);
+          --radius: 20px;
+        }
+        * { box-sizing: border-box; }
+        html,body{
+          height:100%;
+          margin:0;
+          color:var(--text);
+          background:
+            radial-gradient(1200px 600px at 10% -10%, #2b2f72 0%, transparent 60%),
+            radial-gradient(800px 600px at 100% 0%, #1b365d 0%, transparent 60%),
+            linear-gradient(180deg, #0b0d1d, var(--bg));
+          font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial;
+        }
+        .wrap{
+          min-height:100%;
+          display:grid;
+          place-items:center;
+          padding:32px;
+        }
+        .card{
+          width: min(720px, 95vw);
+          background: linear-gradient(180deg, #1a1e3f, var(--card));
+          border: 1px solid rgba(255,255,255,.06);
+          border-radius: var(--radius);
+          box-shadow: var(--shadow);
+          padding: 28px;
+          position: relative;
+          overflow: hidden;
+        }
+        .card::before{
+          content:"";
+          position:absolute; inset:-2px;
+          background:
+            radial-gradient(600px 200px at -10% -10%, rgba(108,139,255,.25), transparent 60%),
+            radial-gradient(400px 160px at 110% -10%, rgba(90,224,181,.18), transparent 60%);
+          z-index:0; filter: blur(20px);
+        }
+        .card > *{ position: relative; z-index: 1; }
+
+        h1{
+          margin: 0 0 8px;
+          font-size: clamp(22px, 3vw, 28px);
+          letter-spacing:.3px;
+        }
+        p.lead{
+          margin: 0 0 20px;
+          color: var(--muted);
+        }
+
+        .drop{
+          border: 2px dashed rgba(255,255,255,.18);
+          border-radius: 16px;
+          padding: 26px;
+          background: rgba(255,255,255,.03);
+          transition: .25s ease;
+          text-align: center;
+          cursor: pointer;
+        }
+        .drop:hover{ border-color: rgba(255,255,255,.28); background: rgba(255,255,255,.05); }
+        .drop.dragover{
+          border-color: var(--accent);
+          background: rgba(108,139,255,.08);
+          box-shadow: 0 0 0 6px rgba(108,139,255,.15) inset;
+        }
+        .drop .icon{
+          width:56px; height:56px; margin: 4px auto 10px;
+          border-radius: 14px;
+          background: linear-gradient(135deg, rgba(108,139,255,.35), rgba(90,224,181,.25));
+          display:grid; place-items:center;
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+        }
+        .drop .icon svg{ width:28px; height:28px; opacity:.9 }
+        .drop .hint{
+          color: var(--muted);
+          margin-top: 6px;
+          font-size: 14px;
+        }
+
+        .hidden-input{ display:none; }
+
+        .meta{
+          margin: 16px 0 8px;
+          display:flex; gap:16px; flex-wrap:wrap; align-items:center;
+          color: var(--muted);
+          font-size: 14px;
+        }
+        .badge{
+          padding: 6px 10px;
+          border-radius: 999px;
+          background: rgba(255,255,255,.06);
+          border: 1px solid rgba(255,255,255,.08);
+          color: var(--text);
+          font-weight: 600;
+          font-size: 12px;
+          letter-spacing: .2px;
+        }
+
+        .preview{
+          display:none;
+          margin-top: 14px;
+          border-radius: 12px;
+          overflow:hidden;
+          border: 1px solid rgba(255,255,255,.08);
+        }
+        .preview img{
+          display:block; width:100%; max-height: 220px; object-fit: contain;
+          background: rgba(0,0,0,.2);
+        }
+
+        .progress{
+          margin-top: 18px;
+          height: 12px;
+          background: rgba(255,255,255,.08);
+          border-radius: 999px;
+          overflow:hidden;
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+        }
+        .bar{
+          height:100%;
+          width:0%;
+          background: linear-gradient(90deg, var(--accent), var(--accent-2));
+          transition: width .2s ease;
+        }
+
+        .actions{
+          margin-top: 18px;
+          display:flex; gap:12px; flex-wrap:wrap;
+        }
+        button{
+          all:unset;
+          padding: 12px 18px;
+          border-radius: 12px;
+          background: linear-gradient(180deg, #6f89ff, #5670ff);
+          color:white; font-weight:700; letter-spacing:.2px;
+          cursor:pointer; box-shadow: 0 8px 18px rgba(86,112,255,.35);
+          transition: transform .06s ease, box-shadow .2s ease, opacity .2s ease;
+        }
+        button.secondary{
+          background: transparent;
+          border: 1px solid rgba(255,255,255,.14);
+          color: var(--text);
+          box-shadow:none;
+        }
+        button:active{ transform: translateY(1px); }
+        button:disabled{ opacity:.6; cursor:not-allowed; }
+
+        .status{
+          margin-top:12px; min-height: 24px; font-weight:600;
+        }
+        .ok { color: var(--accent-2); }
+        .err{ color: var(--danger); }
+
+        footer{
+          margin-top:18px; color: var(--muted); font-size: 12px; text-align:center;
+        }
+        a.inline{ color: var(--accent-2); text-decoration: none; border-bottom: 1px dashed rgba(90,224,181,.45); }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="card" role="region" aria-label="File upload card">
+        <h1>Upload a File</h1>
+        <p class="lead">Drag & drop your file here or click to choose. It will be sent to <code>/upload-file</code> as <code>multipart/form-data</code> with field name <code>file</code>.</p>
+
+        <div id="drop" class="drop" tabindex="0" role="button" aria-label="Drop zone. Click to browse files.">
+            <div class="icon" aria-hidden="true">
+                <!-- simple upload icon -->
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 5 17 10" />
+                    <line x1="12" y1="5" x2="12" y2="16" />
+                </svg>
+            </div>
+            <div><strong>Drop file here</strong> or <u>click to browse</u></div>
+            <div class="hint">Max size depends on your server limits.</div>
+            <input id="fileInput" class="hidden-input" type="file" name="file" />
+        </div>
+
+        <div class="meta" id="meta" aria-live="polite" aria-atomic="true"></div>
+
+        <div class="preview" id="preview">
+            <img id="previewImg" alt="Selected image preview"/>
+        </div>
+
+        <div class="progress" aria-hidden="true">
+            <div class="bar" id="bar"></div>
+        </div>
+
+        <div class="actions">
+            <button id="uploadBtn" disabled>Upload</button>
+            <button id="clearBtn" class="secondary" disabled>Clear</button>
+        </div>
+
+        <div class="status" id="status" aria-live="polite"></div>
+
+        <footer>
+            Tip: Your Spring Boot controller currently returns a boolean.
+            This page treats <span class="badge">true</span> as success and <span class="badge">false</span> as failure.
+        </footer>
+    </div>
+</div>
+
+<script>
+    (function(){
+      const drop = document.getElementById('drop');
+      const input = document.getElementById('fileInput');
+      const meta = document.getElementById('meta');
+      const previewWrap = document.getElementById('preview');
+      const previewImg = document.getElementById('previewImg');
+      const bar = document.getElementById('bar');
+      const status = document.getElementById('status');
+      const uploadBtn = document.getElementById('uploadBtn');
+      const clearBtn = document.getElementById('clearBtn');
+
+      let file = null;
+
+      const bytes = n => {
+        if (!Number.isFinite(n)) return '';
+        const units = ['B','KB','MB','GB','TB'];
+        let i = 0; while (n >= 1024 && i < units.length-1) { n/=1024; i++; }
+        return n.toFixed(n < 10 && i>0 ? 1 : 0) + ' ' + units[i];
+      };
+
+      function setFile(f){
+        file = f || null;
+        status.textContent = '';
+        bar.style.width = '0%';
+        if (file){
+          meta.innerHTML = `
+            <span class="badge">Selected</span>
+            <span>${file.name}</span>
+            <span class="badge">${bytes(file.size)}</span>
+            <span class="badge">${file.type || 'unknown type'}</span>
+          `;
+          uploadBtn.disabled = false;
+          clearBtn.disabled = false;
+
+          // show preview for images
+          if (file.type.startsWith('image/')){
+            const reader = new FileReader();
+            reader.onload = e => {
+              previewImg.src = e.target.result;
+              previewWrap.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+          } else {
+            previewWrap.style.display = 'none';
+            previewImg.removeAttribute('src');
+          }
+        } else {
+          meta.textContent = '';
+          previewWrap.style.display = 'none';
+          uploadBtn.disabled = true;
+          clearBtn.disabled = true;
+        }
+      }
+
+      function choose(){
+        input.click();
+      }
+
+      // Drop zone interactions
+      drop.addEventListener('click', choose);
+      drop.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') { e.preventDefault(); choose(); }});
+
+      ['dragenter','dragover'].forEach(evt =>
+        drop.addEventListener(evt, e=>{
+          e.preventDefault(); e.stopPropagation();
+          drop.classList.add('dragover');
+        })
+      );
+      ['dragleave','drop'].forEach(evt =>
+        drop.addEventListener(evt, e=>{
+          e.preventDefault(); e.stopPropagation();
+          drop.classList.remove('dragover');
+        })
+      );
+      drop.addEventListener('drop', e=>{
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) setFile(f);
+      });
+
+      input.addEventListener('change', e=>{
+        const f = e.target.files && e.target.files[0];
+        if (f) setFile(f);
+      });
+
+      clearBtn.addEventListener('click', ()=>{
+        input.value = '';
+        setFile(null);
+      });
+
+      uploadBtn.addEventListener('click', async ()=>{
+        if (!file) return;
+        uploadBtn.disabled = true;
+
+        const form = new FormData();
+        // VERY IMPORTANT: matches Spring @RequestParam("file")
+        form.append('file', file, file.name);
+
+        // Use XMLHttpRequest so we can show upload progress
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/upload-file', true);
+
+        // If your Spring app uses CSRF protection, uncomment and set the header:
+        // xhr.setRequestHeader('X-CSRF-TOKEN', '<your-token-here>');
+
+        xhr.upload.onprogress = function (e) {
+          if (e.lengthComputable) {
+            const p = Math.round((e.loaded / e.total) * 100);
+            bar.style.width = p + '%';
+          }
+        };
+
+        xhr.onreadystatechange = function(){
+          if(xhr.readyState === 4){
+            let ok = false;
+            try{
+              // Spring boolean body often comes as "true"/"false"
+              const text = (xhr.responseText || '').trim().toLowerCase();
+              ok = text === 'true' || text === '\"true\"' || text === '1';
+            }catch(_){}
+
+            if (xhr.status >= 200 && xhr.status < 300 && ok){
+              status.textContent = 'Upload successful ✅';
+              status.className = 'status ok';
+            } else {
+              status.textContent = 'Upload failed ❌ — ' + (xhr.statusText || 'server returned ' + xhr.status);
+              status.className = 'status err';
+            }
+            uploadBtn.disabled = false;
+          }
+        };
+
+        xhr.onerror = function(){
+          status.textContent = 'Network error during upload.';
+          status.className = 'status err';
+          uploadBtn.disabled = false;
+        };
+
+        xhr.send(form);
+      });
+
+      // Initial
+      setFile(null);
+    })();
+</script>
+</body>
+</html>

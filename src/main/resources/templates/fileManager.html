@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>File Manager</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root{
+          --bg:#0f1226;--panel:#171a35;--muted:#8d94b0;--text:#eef1ff;
+          --accent:#6c8bff;--accent2:#5ae0b5;--danger:#ff6b6b;--warn:#ffb45e;
+          --radius:16px;--shadow:0 10px 28px rgba(0,0,0,.35)
+        }
+        *{box-sizing:border-box}
+        html,body{height:100%;margin:0;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial;color:var(--text);background:
+          radial-gradient(1200px 600px at 10% -10%, #2b2f72 0%, transparent 60%),
+          radial-gradient(800px 600px at 100% 0%, #1b365d 0%, transparent 60%),
+          linear-gradient(180deg, #0b0d1d, var(--bg))}
+        .wrap{min-height:100%;display:grid;place-items:start center;padding:28px}
+        .panel{width:min(1100px,95vw);background:linear-gradient(180deg,#1a1e3f,var(--panel));border:1px solid rgba(255,255,255,.08);
+          border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 22px 10px}
+        header{display:flex;gap:16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
+        h1{margin:0;font-size:24px}
+        .muted{color:var(--muted)}
+        .controls{display:flex;gap:10px;flex-wrap:wrap}
+        .card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:10px 12px}
+        form.inline{display:flex;gap:10px;align-items:center}
+        input[type=file]{max-width:270px}
+        button{all:unset;display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:10px;cursor:pointer;
+          background:linear-gradient(180deg,#6f89ff,#5670ff);color:#fff;font-weight:700;box-shadow:0 8px 18px rgba(86,112,255,.35)}
+        button.secondary{background:transparent;border:1px solid rgba(255,255,255,.16);box-shadow:none;color:var(--text)}
+        button.warn{background:linear-gradient(180deg,#ffbd73,#ff9c3d)}
+        button.danger{background:linear-gradient(180deg,#ff8a8a,#ff6b6b)}
+        button:disabled{opacity:.6;cursor:not-allowed}
+        .table-wrap{overflow:auto;border-radius:12px;border:1px solid rgba(255,255,255,.08)}
+        table{width:100%;border-collapse:separate;border-spacing:0;background:rgba(0,0,0,.08)}
+        thead th{position:sticky;top:0;background:rgba(0,0,0,.25);text-align:left;font-weight:700;color:#cfd6ff}
+        th,td{padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.06)}
+        tr:hover{background:rgba(108,139,255,.07)}
+        tr[data-fn]{cursor:pointer}
+        .badge{padding:4px 8px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);font-size:12px}
+        .right{display:flex;gap:8px;justify-content:flex-end}
+        .status{min-height:22px;margin:10px 2px 4px;font-weight:600}
+        .ok{color:var(--accent2)} .err{color:var(--danger)} .warnText{color:var(--warn)}
+        .progress{height:10px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden;margin-top:8px}
+        .bar{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2))}
+        footer{padding:12px 2px;color:var(--muted);font-size:12px;text-align:center}
+        code{background:rgba(255,255,255,.06);padding:2px 6px;border-radius:6px}
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="panel">
+        <header>
+            <div>
+                <h1>File Manager</h1>
+                <div class="muted">Click a row to <strong>download</strong> via <code>/download-faster?fileName=…</code></div>
+            </div>
+
+            <div class="controls">
+                <!-- CREATE: Upload -->
+                <form class="inline card" th:action="@{/upload-file}" method="post" enctype="multipart/form-data" id="uploadForm">
+                    <input type="file" name="file" id="file" required />
+                    <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button type="submit" id="uploadBtn">Upload</button>
+                </form>
+
+                <!-- UPDATE (Rename) — uses JS prompt -> posts to /rename-file -->
+                <form class="inline card" th:action="@{/rename-file}" method="post" id="renameForm">
+                    <input type="hidden" name="oldName" id="oldName">
+                    <input type="hidden" name="newName" id="newName">
+                    <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button type="button" class="secondary" id="renameBtn" disabled title="Select a row first">Rename</button>
+                </form>
+
+                <!-- DELETE — posts to /delete-file -->
+                <form class="inline card" th:action="@{/delete-file}" method="post" id="deleteForm" onsubmit="return confirm('Delete selected file?');">
+                    <input type="hidden" name="fileName" id="deleteName">
+                    <input type="hidden" th:if="${_csrf != null}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                    <button type="submit" class="danger" id="deleteBtn" disabled>Delete</button>
+                </form>
+            </div>
+        </header>
+
+        <div class="status" id="status" aria-live="polite"></div>
+        <div class="progress" aria-hidden="true"><div class="bar" id="bar"></div></div>
+
+        <!-- READ: list files -->
+        <div class="table-wrap" style="margin-top:12px">
+            <table>
+                <thead>
+                <tr>
+                    <th style="width:48%">Name</th>
+                    <th style="width:16%">Size</th>
+                    <th style="width:22%">Modified</th>
+                    <th style="width:14%" class="right">Actions</th>
+                </tr>
+                </thead>
+                <tbody id="tbody">
+                <!-- Expect model attribute 'files' to be List<FileInfo> -->
+                <tr th:each="f : ${files}"
+                    th:attr="data-fn=${f.name}"
+                    data-fn=""
+                >
+                    <td>
+                        <span th:text="${f.name}">example.txt</span>
+                    </td>
+                    <td>
+                        <span th:text="${#numbers.formatInteger(f.sizeBytes, 0)} + ' B'">1024 B</span>
+                        <span class="badge" th:if="${f.sizeBytes >= 1024*1024}"
+                              th:text="${#numbers.formatDecimal(f.sizeBytes/1024/1024,1,1)} + ' MB'">1.0 MB</span>
+                        <span class="badge" th:if="${f.sizeBytes < 1024*1024 and f.sizeBytes >= 1024}"
+                              th:text="${#numbers.formatDecimal(f.sizeBytes/1024,1,1)} + ' KB'">24.0 KB</span>
+                    </td>
+                    <td>
+                        <span th:text="${#temporals.format(f.lastModified, 'yyyy-MM-dd HH:mm')}">2025-09-09 10:22</span>
+                    </td>
+                    <td class="right" onclick="event.stopPropagation()">
+                        <a th:href="@{/download-faster(fileName=${f.name})}">
+                            <button type="button">Download</button>
+                        </a>
+                        <button type="button" class="secondary" th:attr="data-rename=${f.name}" onclick="queueRename(this)">Rename</button>
+                        <button type="button" class="danger" th:attr="data-del=${f.name}" onclick="queueDelete(this)">Delete</button>
+                    </td>
+                </tr>
+
+                <tr th:if="${#lists.isEmpty(files)}">
+                    <td colspan="4" class="muted">No files found in the directory.</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <footer>
+            <span class="muted">Tip:</span> Row click = quick download. Use the action buttons for rename/delete. Upload uses field <code>file</code>.
+        </footer>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    /*<![CDATA[*/
+    (function(){
+      const tbody = document.getElementById('tbody');
+      const status = document.getElementById('status');
+      const bar = document.getElementById('bar');
+
+      // Selection handling for Rename/Delete
+      let selected = null;
+      function selectRow(tr){
+        [...tbody.querySelectorAll('tr')].forEach(r => r.style.outline = '');
+        selected = tr?.getAttribute('data-fn') || null;
+        if (selected){
+          tr.style.outline = '2px solid rgba(108,139,255,.55)';
+          document.getElementById('oldName').value = selected;
+          document.getElementById('deleteName').value = selected;
+          document.getElementById('renameBtn').disabled = false;
+          document.getElementById('deleteBtn').disabled = false;
+        }
+      }
+
+      // Row click -> download
+      tbody.addEventListener('click', (e)=>{
+        const tr = e.target.closest('tr[data-fn]');
+        if(!tr) return;
+        selectRow(tr);
+        const name = tr.getAttribute('data-fn');
+        if(!name) return;
+        window.location.href = /*[[@{/download-faster(fileName=${''})}]]*/ '/download-faster?fileName=' + encodeURIComponent(name);
+      });
+
+      // Inline action buttons (don’t trigger row click)
+      window.queueRename = function(btn){
+        const name = btn.getAttribute('data-rename');
+        selectRow(btn.closest('tr'));
+        const proposed = prompt('Rename file:\n' + name + '\n\nEnter new name:', name);
+        if(!proposed || proposed === name) return;
+        document.getElementById('newName').value = proposed;
+        document.getElementById('renameForm').submit();
+      };
+      window.queueDelete = function(btn){
+        const name = btn.getAttribute('data-del');
+        selectRow(btn.closest('tr'));
+        if(confirm('Delete "'+ name +'"?')) document.getElementById('deleteForm').submit();
+      };
+
+      // Upload progress via XHR to keep UX smooth
+      const uploadForm = document.getElementById('uploadForm');
+      const uploadBtn  = document.getElementById('uploadBtn');
+      uploadForm.addEventListener('submit', function(ev){
+        ev.preventDefault();
+        const fd = new FormData(uploadForm);
+        if(!fd.get('file') || !fd.get('file').name){
+          status.textContent = 'Choose a file to upload.'; status.className = 'status warnText'; return;
+        }
+        uploadBtn.disabled = true; status.textContent = 'Uploading…'; status.className = 'status';
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', /*[[@{/upload-file}]]*/ '/upload-file', true);
+        // CSRF header (optional: Spring Security auto-accepts token from form fields; this is extra safety)
+        /*[# th:if="${_csrf != null}"]*/
+        xhr.setRequestHeader('X-CSRF-TOKEN', /*[[${_csrf.token}]]*/ '');
+        /*[/]*/
+        xhr.upload.onprogress = e => { if(e.lengthComputable){ bar.style.width = Math.round(e.loaded/e.total*100) + '%'; } };
+        xhr.onload = () => {
+          uploadBtn.disabled = false;
+          const ok = (xhr.responseText || '').trim().toLowerCase() === 'true';
+          if (xhr.status >= 200 && xhr.status < 300 && ok){
+            status.textContent = 'Upload successful. Refreshing…'; status.className = 'status ok';
+            setTimeout(()=> window.location.reload(), 500);
+          } else {
+            status.textContent = 'Upload failed (' + (xhr.statusText || xhr.status) + ').'; status.className = 'status err';
+          }
+        };
+        xhr.onerror = () => { uploadBtn.disabled = false; status.textContent = 'Network error.'; status.className = 'status err'; };
+        xhr.send(fd);
+      });
+    })();
+    /*]]>*/
+</script>
+</body>
+</html>
